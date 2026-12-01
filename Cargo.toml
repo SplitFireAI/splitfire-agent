@@ -8,9 +8,18 @@ repository = "https://github.com/splitfireai/splitfire-agent"
 
 [features]
 default = ["cli"]
-# The `splitfire-agent` binary: its terminal UI, plus the MCP stub the integration tests run.
+# The `splitfire-agent` binary: its terminal UI and browser sign-in, plus the MCP stub the
+# integration tests run.
 # A host embedding the library turns this off.
-cli = ["dep:ed-acp-tui", "ed-mcp/test-server"]
+cli = [
+    "dep:ed-acp-tui",
+    "ed-mcp/test-server",
+    # "Sign in with Onde" (`src/onde_auth.rs`), which embedding apps don't use.
+    "dep:base64",
+    "dep:getrandom",
+    "dep:reqwest",
+    "dep:sha2",
+]
 # The `embed` module: the SplitFire-only pieces a Tauri host needs beside `ed-acp-tauri`
 # (key fetch, the SplitFire MCP server, the iOS prompt/toolset trimming). Off by default so
 # the plain library and the binary don't pull in `reqwest`.
@@ -38,11 +47,14 @@ ed-mcp = { version = "1.5.0" }
 agent-client-protocol = "2.2"
 anyhow = "1.0.104"
 async-trait = "0.1"
+base64 = { version = "0.23.1", optional = true }
 directories = "6.0.0"
 ebur128 = "0.1.10"
+getrandom = { version = "0.3", optional = true }
 realfft = "3.5.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
+sha2 = { version = "0.10", optional = true }
 symphonia = { version = "0.6.1", features = ["mp3", "flac", "ogg", "vorbis", "wav", "pcm", "aac", "isomp4", "aiff", "alac", "mkv"] }
 tokio = { version = "1.53.1", features = ["full"] }
 tracing = "0.1.44"
@@ -50,10 +62,10 @@ uuid = { version = "1.27.0", features = ["v4"] }
 
 [dev-dependencies]
 ed-acp-testkit = { version = "1.5.0" }
-base64 = "0.23.1"
 hound = "3.5.1"
+tempfile = "3"
 
-# Only for `embed::fetch_key` and `embed::splitfire_mcp`, gated behind the `embed` feature.
+# For the `cli` browser sign-in, and `embed::fetch_key` and `embed::splitfire_mcp`.
 # reqwest 0.13's `rustls` is the aws-lc provider, whose C code doesn't build for arm64_32
 # (and `ring` asserts 64-bit pointers on aarch64), so watchOS uses `native-tls`, which is
 # Security.framework.

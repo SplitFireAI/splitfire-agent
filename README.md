@@ -102,20 +102,29 @@ matches the one `ed-acp-tauri` expects.
 
 ```sh
 cargo build --release   # -> target/release/splitfire-agent
-splitfire-agent --setup
+splitfire-agent --login
 ```
 
-`--setup` asks for your Onde credentials (`app-id:app-secret`, from
+`--login` opens ondeinference.com in your browser, where an org owner or admin picks an app. The
+agent receives that app's key and stores it with the model to use (`onde-kkk` when the app allows
+it). `--logout` removes it. Editors offer the same flow as **Sign in with Onde**, so nobody has to
+paste a key.
+
+To store a key by hand, or to use another provider, run `splitfire-agent --setup`. It asks for your
+Onde credentials (`app-id:app-secret`, from
 [ondeinference.com](https://ondeinference.com/root/login): register an app and assign a model),
 checks them against Onde Cloud, and stores them in the platform config directory
 (`~/Library/Application Support/splitfire-agent/env` on macOS, `~/.config/splitfire-agent/env` on
-Linux, `%APPDATA%\splitfire-agent\env` on Windows). Alternatively set `ONDE_API_KEY`.
+Linux, `%APPDATA%\splitfire-agent\env` on Windows). A sign-in is stored in the same file.
+`ONDE_API_KEY` in the environment wins over both. If Onde Cloud rejects that key, or can't be
+reached to check it, signing in fails with a message instead of opening a browser.
 
-Editors that can run terminal auth (`clientCapabilities.auth.terminal`) are offered `--setup` as
-the authentication method. Until a key exists the agent answers `session/new`, `session/load`,
-`session/resume` and `session/prompt` with `AUTH_REQUIRED`. A key stored by `--setup` is picked up
-without a restart, whether or not the editor calls `authenticate` afterwards. `logout` removes the
-stored key (a key exported as `ONDE_API_KEY` stays in effect).
+Editors are offered the browser sign-in. When `SPLITFIRE_PROVIDER` is set in the agent's
+environment, or `--setup` chose the `openai` or `local` provider, they are offered terminal auth
+(`--setup`) instead, and only if they can run it (`clientCapabilities.auth.terminal`). Restart the
+agent after changing providers. Until a key exists the agent answers `session/new`,
+`session/load`, `session/resume` and `session/prompt` with `AUTH_REQUIRED`. A stored key is picked
+up without a restart. `logout` removes it (a key exported as `ONDE_API_KEY` stays in effect).
 
 ## Use from the terminal
 
@@ -155,7 +164,7 @@ Token usage is reported against `SPLITFIRE_CONTEXT_WINDOW`.
 
 | Env var | Default | |
 |---------|---------|---|
-| `ONDE_API_KEY` | from the config `env` file | `app-id:app-secret`; required |
+| `ONDE_API_KEY` | from the config `env` file | `app-id:app-secret`; wins over a sign-in |
 | `SPLITFIRE_BASE_URL` | `https://cloud.ondeinference.com/v1` | override the OpenAI-compatible endpoint |
 | `SPLITFIRE_PROVIDER` | `onde` | `onde`, `openai` or `local` (on-device; needs `--features local`) |
 | `SPLITFIRE_MODEL` | `onde-kkk` (on-device: Qwen3 4B Instruct 2507, Qwen3 1.7B on iOS/Android) | default model |
@@ -215,7 +224,7 @@ conformance suite from `ed-acp-testkit` plus SplitFire's own tests. `tests/live.
 Cloud and is skipped unless `ONDE_API_KEY` is set.
 
 ```
-src/main.rs            flags and mode dispatch (ACP, TUI, --setup, --list-models)
+src/main.rs            flags and mode dispatch (ACP, TUI, --login, --logout, --setup, --list-models)
 src/profile.rs         the ed-acp Profile: identity, tools, commands, built-in demucs
 src/prompt.rs          system prompt and slash commands
 src/tools/             theory, audio analysis and separation-library tools

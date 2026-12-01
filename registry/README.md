@@ -5,10 +5,11 @@ Everything needed to list splitfire-agent in the [ACP registry](https://agentcli
 
 ## Prerequisites (done in this repo)
 
-- `initialize` advertises a `terminal` auth method (`terminal-setup`, runs `--setup`); registry CI
-  requires agent or terminal auth.
+- `initialize` advertises an agent auth method (`onde`, the browser sign-in); registry CI requires
+  agent or terminal auth. With a provider named in the environment, or a stored `openai` or `local`
+  setup, it advertises `terminal-setup` (runs `--setup`) to clients that can run it.
 - `session/new` and `session/prompt` return `AUTH_REQUIRED` when no Onde API key is configured;
-  `authenticate` re-reads the stored key without a restart.
+  a stored key is picked up without a restart.
 - The release workflow builds binaries for all five registry platforms on `v*` tags.
 - 16x16 monochrome `currentColor` icon at `assets/icon.svg`.
 

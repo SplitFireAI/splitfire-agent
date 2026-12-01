@@ -4,7 +4,8 @@
 //! prompt, slash commands and the [`profile::SplitFire`] that wires them in.
 //!
 //! Run from a terminal it opens a TUI; launched by an editor (stdin not a TTY) or with `--acp`
-//! it speaks ACP over stdio. Set ONDE_API_KEY (`app-id:app-secret`) or run `--setup`.
+//! it speaks ACP over stdio. Sign in from the editor or with `--login`; `--setup` stores a key by
+//! hand, and ONDE_API_KEY (`app-id:app-secret`) wins over both.
 //! SPLITFIRE_YOLO=1 skips permission prompts. Logs go to stderr (RUST_LOG).
 
 use std::io::IsTerminal;
@@ -17,7 +18,8 @@ use ed_acp_tui::TuiConfig;
 use splitfire_agent::{INFO, SplitFire};
 
 const USAGE: &str = "\
-Usage: splitfire-agent [--acp] [--yolo] [--list-models] [--root <path>...] [--setup] [--version]
+Usage: splitfire-agent [--acp] [--yolo] [--list-models] [--root <path>...] [--setup] [--login]
+                       [--logout] [--version]
 
   (no args)      interactive terminal UI (when run from a terminal)
   --acp          speak ACP over stdio for an editor (default when stdin is not a terminal)
@@ -25,9 +27,11 @@ Usage: splitfire-agent [--acp] [--yolo] [--list-models] [--root <path>...] [--se
   --list-models  list the models the Onde endpoint serves, then exit
   --root <path>  add an extra workspace root (repeatable; TUI mode only)
   --setup        interactive first-run setup: store your Onde API key (app-id:app-secret)
+  --login        sign in to Onde Inference in your browser and connect an app
+  --logout       remove the stored Onde sign-in or key
   --version      print the version
 
-Environment: ONDE_API_KEY (required unless stored by --setup), SPLITFIRE_BASE_URL,
+Environment: ONDE_API_KEY (required unless stored by --login or --setup), SPLITFIRE_BASE_URL,
 SPLITFIRE_PROVIDER (onde, openai or local: on-device, needs a build with `--features local`),
 SPLITFIRE_MODEL, SPLITFIRE_MODELS, SPLITFIRE_YOLO, SPLITFIRE_DATA_DIR, SPLITFIRE_CONTEXT_WINDOW,
 SPLITFIRE_DEMUCS_BIN, SPLITFIRE_MCP_DEMUCS=off, SPLITFIRE_STEMS_DIR
@@ -66,15 +70,25 @@ async fn main() -> anyhow::Result<()> {
                 }
                 roots.push(path);
             }
-            "--acp" | "--yolo" | "--list-models" | "--setup" => {}
+            "--acp" | "--yolo" | "--list-models" | "--setup" | "--login" | "--logout" => {}
             bad => anyhow::bail!("unknown argument {bad}\n\n{USAGE}"),
         }
         i += 1;
+    }
+    // Each of these does one thing and exits. Editors append `--setup` to `--acp`, so that
+    // pair stays allowed.
+    let commands = ["--setup", "--login", "--logout", "--list-models"];
+    if commands.iter().filter(|command| has(command)).count() > 1 {
+        anyhow::bail!("use one of {} at a time\n\n{USAGE}", commands.join(", "));
     }
     let mut opts = ServeOptions::from_env(&INFO);
     opts.yolo |= has("--yolo");
     if has("--setup") {
         cli::setup(&INFO).await?;
+    } else if has("--login") {
+        splitfire_agent::login_from_terminal(INFO).await?;
+    } else if has("--logout") {
+        splitfire_agent::logout_from_terminal(INFO)?;
     } else if has("--list-models") {
         cli::list_models(&INFO).await?;
     } else if has("--acp") || !std::io::stdin().is_terminal() {
@@ -88,7 +102,7 @@ async fn main() -> anyhow::Result<()> {
         if llm.api_key.is_none() && llm.provider != Provider::Local {
             // Exit 0: winget's validator launches the bare exe on a console and expects success.
             eprintln!(
-                "No Onde API key configured. Set ONDE_API_KEY or run `{} --setup`.",
+                "Not signed in. Run `{} --login`, or set ONDE_API_KEY.",
                 INFO.name
             );
             return Ok(());

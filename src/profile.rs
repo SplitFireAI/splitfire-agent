@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use agent_client_protocol::schema::v1::{AvailableCommand, PromptCapabilities};
 use async_trait::async_trait;
+#[cfg(feature = "cli")]
+use ed_acp::AuthProvider;
 use ed_acp::ed_mcp::{McpTool, McpToolset, ServerSpec, SharedServer, find_binary, switched_off};
 use ed_acp::{
     AgentInfo, AudioHints, LlmEnv, McpCall, Profile, PromptCtx, SessionCtx, Toolset,
@@ -73,6 +75,13 @@ impl Profile for SplitFire {
 
     fn system_prompt(&self, ctx: &PromptCtx<'_>) -> String {
         prompt::system_prompt(ctx.surface, ctx.cwd, ctx.roots, has_stems(ctx.mcp))
+    }
+
+    /// "Sign in with Onde" in the `splitfire-agent` binary. A host embedding the library brings
+    /// its own key.
+    #[cfg(feature = "cli")]
+    fn auth(&self) -> Option<Arc<dyn AuthProvider>> {
+        crate::onde_auth::auth_for(INFO, "splitfire-agent --login")
     }
 
     fn toolsets(&self) -> Vec<Arc<dyn Toolset>> {
