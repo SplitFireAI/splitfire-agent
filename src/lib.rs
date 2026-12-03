@@ -8,10 +8,16 @@
 mod audio;
 #[cfg(feature = "embed")]
 pub mod embed;
+#[cfg(feature = "cli")]
+mod onde_auth;
+#[cfg(feature = "cli")]
+mod onde_sign_in;
 pub mod profile;
 mod prompt;
 mod theory;
 mod tools;
 
 pub use ed_acp;
+#[cfg(feature = "cli")]
+pub use onde_auth::{login_from_terminal, logout_from_terminal};
 pub use profile::{DEMUCS, INFO, SplitFire};

@@ -22,7 +22,12 @@ pub fn target() -> Target {
         env_prefix: "SPLITFIRE",
         mcp_stub: env!("CARGO_BIN_EXE_mcp_stdio_stub").into(),
         base_tool_count: BASE_TOOL_COUNT,
-        env: vec![("SPLITFIRE_MCP_DEMUCS".into(), "off".into())],
+        env: vec![
+            ("SPLITFIRE_MCP_DEMUCS".into(), "off".into()),
+            // A named provider keeps `ed-acp`'s terminal auth, which the conformance suite tests.
+            // The browser sign-in is tested in `browser_sign_in.rs`.
+            ("SPLITFIRE_PROVIDER".into(), "onde".into()),
+        ],
     }
 }
 
