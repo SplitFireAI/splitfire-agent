@@ -1,0 +1,35 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "splitfire-agent"
+description = "SplitFire AI Agent: a music assistant that speaks the Agent Client Protocol."
+readme = "README.md"
+requires-python = ">=3.8"
+dynamic = ["version"]
+license = { text = "Apache-2.0" }
+authors = [{ name = "SplitFire AI" }]
+keywords = ["splitfire", "agent", "acp", "music", "cli"]
+classifiers = [
+    "Environment :: Console",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Rust",
+    "Topic :: Multimedia :: Sound/Audio",
+]
+
+[project.urls]
+Homepage = "https://github.com/SplitFireAI/splitfire-agent"
+Repository = "https://github.com/SplitFireAI/splitfire-agent"
+Issues = "https://github.com/SplitFireAI/splitfire-agent/issues"
+
+[tool.maturin]
+manifest-path = "../../../Cargo.toml"
+bindings = "bin"
+strip = true
+# `bin` bindings ship every binary the build produces, so leave out the test stub.
+no-default-features = true
+features = ["cli"]

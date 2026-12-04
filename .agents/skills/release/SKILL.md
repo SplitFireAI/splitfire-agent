@@ -7,16 +7,27 @@ user-invocable: true
 
 # Release
 
-How to cut a `splitfire-agent` release. Releases are driven by git tags. Pushing a
-`v*` tag fires two workflows:
+How to cut a `splitfire-agent` release. Releases are driven by git tags. Pushing a `v*` tag
+starts one workflow, **CLI Release Crates.io** (`release-crates.yml`), which publishes the crate
+and then dispatches the rest:
 
-- `.github/workflows/release.yml` — builds the binary on five targets
-  (darwin-arm64/x64, linux-x64/arm64, windows-x64) and publishes a GitHub release
-  with auto-generated notes and the archives attached.
-- `.github/workflows/release-crates.yml` — runs `cargo publish --locked` to push
-  the crate to crates.io, authenticated by **trusted publishing**: a GitHub OIDC
-  token is exchanged for a short-lived crates.io token. There is no
-  `CARGO_REGISTRY_TOKEN` secret to store or rotate.
+```text
+release-crates.yml ─┬─ release-github.yml ── release-homebrew.yml, release-scoop.yml, release-winget.yml
+                    ├─ release-npm.yml
+                    ├─ release-pypi.yml
+                    └─ release-nuget.yml
+```
+
+Homebrew, Scoop and winget wait for the GitHub release's `checksums.txt`. Every channel takes a
+`tag` input, checks out that tag, and skips a version that is already published, so a failed one
+can be re-run on its own: `gh workflow run release-<channel>.yml --ref <tag> -f tag=<tag>`.
+A run uses the workflow file from its `--ref`; to pick up a workflow fix, pass the fixed branch
+as `--ref` and keep the tag in `-f tag=`. Dispatching needs the workflow file on `main`.
+
+crates.io, npm, PyPI and NuGet use **trusted publishing** (OIDC), so there is no token to rotate,
+and each registry's policy names the workflow file: renaming one breaks its channel. The secrets
+are `HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN`, `WINGET_ISSUE_TOKEN`, `WINGET_PR_TOKEN` and
+`NUGET_USER` (a profile name).
 
 Branch model: work lands on `development` (via PRs); `main` is the release branch;
 every tag points at a commit that is on `main`. Previous tags were plain annotated
@@ -39,28 +50,33 @@ Then: crate page → **Settings → Trusted Publishing → Add → GitHub**:
 The workflow filename is part of the trust claim, so renaming the workflow breaks
 publishing until the crates.io config is updated to match — keep the two in sync.
 
+The other channels, once each:
+
+- **PyPI:** a (pending) trusted publisher for `splitfire-agent`, workflow `release-pypi.yml`.
+- **NuGet:** a trusted publishing policy for `release-nuget.yml` with the glob `SplitFireAI.*`,
+  and the `NUGET_USER` secret.
+- **npm:** trusted publishing needs an existing package. After the first GitHub release with this
+  layout, run `packaging/npm/scripts/publish-first.sh <tag>` logged in to the `splitfireai` org,
+  then add a trusted publisher with publish permission for `release-npm.yml` on
+  `@splitfireai/agent` and each of its five platform packages. The npm workflow fails until then;
+  re-run it afterwards and it skips what is published.
+- **Homebrew and Scoop:** `SplitFireAI/homebrew-tap` and `SplitFireAI/scoop-bucket`, and a token
+  for each with write access to that repository only.
+
 ---
 
 ## 1. Confirm the version is bumped
 
-The version bump often already landed with the feature PR — check before assuming
-you need a bump commit. These three must agree and must be the version you're
-releasing:
-
-- `Cargo.toml` (`version = "X.Y.Z"`)
-- `Cargo.lock` (the `splitfire-agent` package entry)
-- `registry/agent.json` (`"version": "X.Y.Z"`)
+The version bump often already landed with the feature PR, so check before adding a bump commit.
 
 ```sh
-grep -m1 '^version' Cargo.toml
-grep -A2 '^name = "splitfire-agent"' Cargo.lock | grep version
-grep '"version"' registry/agent.json
+node scripts/check-release-versions.mjs
 ```
 
-If a bump is needed, edit all three, run `cargo build` to refresh `Cargo.lock`, and
-commit on `development` (or the release branch) before continuing. `registry/` is the
-ACP registry submission; keeping its `version` in sync with `Cargo.toml` is part of
-the release, per AGENTS.md.
+To bump: edit `version` in `Cargo.toml`, run `cargo build` to refresh `Cargo.lock`, then
+`node scripts/sync-release-version.mjs`, which writes it into `packaging/registry/agent.json`, the npm
+wrapper and the NuGet project (PyPI reads Cargo.toml). Commit on `development` (or the release
+branch) before continuing.
 
 ## 2. Run the gate
 
@@ -104,27 +120,25 @@ git push origin vX.Y.Z
 
 ## 5. Verify the published release
 
-The workflow takes ~8-9 minutes (five-target matrix). Watch it, then confirm all
-five assets are attached:
-
 ```sh
-gh run list --workflow=release.yml --limit 1
-gh run view <run-id> --json status,conclusion,jobs \
-  --jq '{status,conclusion,jobs:[.jobs[]|{name,conclusion}]}'
+gh run list --limit 10                  # one "CLI Release ..." run per channel
 gh release view vX.Y.Z
 ```
 
-A green release has five assets:
-`splitfire-agent-{darwin-arm64,darwin-x64,linux-arm64,linux-x64}.tar.gz` and
-`splitfire-agent-windows-x64.zip`.
-
-Also confirm the crate published:
+A green GitHub release has six assets:
+`splitfire-agent-{darwin-arm64,darwin-x64,linux-arm64,linux-x64}.tar.gz`,
+`splitfire-agent-windows-x64.zip` and `checksums.txt`. Then check each registry:
 
 ```sh
-gh run list --workflow=release-crates.yml --limit 1
-curl -s https://crates.io/api/v1/crates/splitfire-agent | python3 -Ic \
-  'import sys,json;print(json.load(sys.stdin)["crate"]["max_version"])'
+curl -s -A splitfire-agent-release https://crates.io/api/v1/crates/splitfire-agent | jq -r .crate.max_version
+npm view @splitfireai/agent version     # can lag a few minutes; check the platform packages too
+curl -s https://pypi.org/pypi/splitfire-agent/json | jq -r .info.version
+curl -s https://api.nuget.org/v3-flatcontainer/splitfireai.agent/index.json | jq -r '.versions[-1]'
+gh api repos/SplitFireAI/homebrew-tap/commits --jq '.[0].commit.message'
+gh api repos/SplitFireAI/scoop-bucket/commits --jq '.[0].commit.message'
 ```
+
+winget goes through Microsoft's review, so its pull request can stay open for days.
 
 ---
 

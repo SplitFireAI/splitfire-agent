@@ -1,0 +1,116 @@
+name: CLI Release PyPI
+
+# Dispatched by release-crates.yml. Trusted publishing, no token: pypi.org needs a publisher
+# for `splitfire-agent` naming this file.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.0)"
+        required: true
+
+concurrency:
+  # Queue a re-dispatched tag behind the original: a cancelled publish can leave a channel
+  # half-updated, whereas a queued duplicate finds the version published and exits clean.
+  group: ${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    name: Wheel (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest, name: darwin-arm64, manylinux: "off" }
+          - { target: x86_64-apple-darwin, os: macos-15-intel, name: darwin-x64, manylinux: "off" }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, name: linux-x64, manylinux: "2_28" }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, name: linux-arm64, manylinux: "2_28" }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, name: windows-x64, manylinux: "off" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Check the tag matches every manifest
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/check-release-versions.mjs --tag "$TAG"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          working-directory: packaging/pypi/splitfire-agent
+          args: --release --locked --compatibility pypi --out dist
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Smoke test the wheel
+        shell: bash
+        run: |
+          python -m venv smoke
+          if [ "$RUNNER_OS" = "Windows" ]; then bin=smoke/Scripts; else bin=smoke/bin; fi
+          "$bin/python" -m pip install packaging/pypi/splitfire-agent/dist/*.whl
+          "$bin/splitfire-agent" --version
+          test ! -e "$bin/mcp_stdio_stub" && test ! -e "$bin/mcp_stdio_stub.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-${{ matrix.name }}
+          path: packaging/pypi/splitfire-agent/dist/*.whl
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Check the tag matches every manifest
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/check-release-versions.mjs --tag "$TAG"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          working-directory: packaging/pypi/splitfire-agent
+          args: --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: packaging/pypi/splitfire-agent/dist/*.tar.gz
+
+  publish:
+    name: Publish to PyPI
+    needs: [wheels, sdist]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Check whether PyPI already has this version
+        id: published
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/splitfire-agent/${TAG#v}/json")
+          case "$status" in
+            200) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::PyPI answered $status"; exit 1 ;;
+          esac
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        if: steps.published.outputs.exists != 'true'
+        with:
+          skip-existing: true

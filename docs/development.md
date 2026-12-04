@@ -6,7 +6,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test --locked
 ```
 
-These are exactly what CI runs. To catch the formatting check before you push, enable the
+CI runs these, plus `node scripts/check-release-versions.mjs`. To catch the formatting check before you push, enable the
 tracked pre-commit hook once per clone:
 
 ```sh
@@ -34,5 +34,6 @@ src/tools/             theory, audio analysis and separation-library tools
 src/theory/            pitch, interval, scale, chord, key, tempo
 src/audio/             decoding and analysis
 src/embed/             glue for Tauri hosts, embed feature
-registry/              ACP registry submission
+packaging/             npm, PyPI, NuGet, winget and Windows packaging, ACP registry submission
+scripts/               keeps the manifests at the version in Cargo.toml
 ```

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>splitfire-agent</ToolCommandName>
+    <PackageId>SplitFireAI.Agent</PackageId>
+    <PackageVersion>1.3.0</PackageVersion>
+    <Version>$(PackageVersion)</Version>
+    <Authors>SplitFire AI</Authors>
+    <Description>SplitFire AI Agent: a music assistant that speaks the Agent Client Protocol.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/SplitFireAI/splitfire-agent</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/SplitFireAI/splitfire-agent</RepositoryUrl>
+    <PackageTags>splitfire;agent;acp;music;cli;dotnet-tool</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <Content Include="native/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="false" Visible="false" />
+  </ItemGroup>
+</Project>

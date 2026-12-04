@@ -12,6 +12,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
+CI also runs `node scripts/check-release-versions.mjs`.
+
 - Single test: `cargo test --test acp_integration <name>` (or `--lib <name>` for unit tests in `src/`).
 - `tests/live.rs` hits real Onde Cloud and silently skips unless `ONDE_API_KEY=app-id:app-secret` is set: `ONDE_API_KEY=... cargo test --test live -- --nocapture`.
 - Enable the tracked pre-commit hook (runs `cargo fmt --check` on staged `.rs` files) once per clone: `git config core.hooksPath .githooks`.
@@ -39,7 +41,8 @@ Integration tests run the real binary against a scripted mock model and a test M
 ## Conventions
 
 - Edition 2024. Per `.agents/skills/rust-coding-standard`: no `.unwrap()`/`.expect()` outside `#[cfg(test)]`, don't silently discard errors with `let _ =`.
-- `registry/` holds the ACP registry submission (`agent.json`); keep its `version` in step with `Cargo.toml` when releasing.
+- `packaging/registry/` holds the ACP registry submission (`agent.json`); keep its `version` in step with `Cargo.toml` when releasing.
+- **Releases:** a `v*` tag starts `release-crates.yml`, which dispatches the other channels (GitHub, npm, PyPI, NuGet, then Homebrew, Scoop and winget off the GitHub release). See `.agents/skills/release`. Workflow filenames are part of each registry's trusted-publishing policy, so don't rename them. Versions are copied from `Cargo.toml` by `scripts/sync-release-version.mjs`; CI runs `scripts/check-release-versions.mjs`. The `mcp-stub` feature keeps the test MCP server out of packaged builds.
 - **winget:** `release-winget.yml` files the Package Request issue with `WINGET_ISSUE_TOKEN` (`public_repo`), then opens the manifest PR with `WINGET_PR_TOKEN`, a classic PAT with `public_repo`, `read:org`, `read:discussion`, and `workflow`. The first three cover forking and the `gh pr edit` GraphQL query. `workflow` is there because wingetcreate fast-forwards the token owner's fork before it branches, and GitHub refuses that sync once an upstream commit changes a file under `.github/workflows`. "The forked repository could not be synced with the upstream commits" means the PAT lacks `workflow`; add it, or sync the fork by hand and rerun.
 
 ## Remembered notes

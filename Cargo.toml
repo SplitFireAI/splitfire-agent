@@ -7,19 +7,20 @@ description = "Music-domain ACP agent: theory, production, industry, culture and
 repository = "https://github.com/splitfireai/splitfire-agent"
 
 [features]
-default = ["cli"]
-# The `splitfire-agent` binary: its terminal UI and browser sign-in, plus the MCP stub the
-# integration tests run.
+default = ["cli", "mcp-stub"]
+# The `splitfire-agent` binary: its terminal UI and browser sign-in.
 # A host embedding the library turns this off.
 cli = [
     "dep:ed-acp-tui",
-    "ed-mcp/test-server",
     # "Sign in with Onde" (`src/onde_auth.rs`), which embedding apps don't use.
     "dep:base64",
     "dep:getrandom",
     "dep:reqwest",
     "dep:sha2",
 ]
+# The MCP server the integration tests run (`mcp_stdio_stub`). On by default so `cargo test`
+# has it; packages that ship every binary of a build (the PyPI wheels) leave it off.
+mcp-stub = ["cli", "ed-mcp/test-server"]
 # The `embed` module: the SplitFire-only pieces a Tauri host needs beside `ed-acp-tauri`
 # (key fetch, the SplitFire MCP server, the iOS prompt/toolset trimming). Off by default so
 # the plain library and the binary don't pull in `reqwest`.
@@ -37,7 +38,7 @@ required-features = ["cli"]
 [[bin]]
 name = "mcp_stdio_stub"
 path = "src/bin/mcp_stdio_stub.rs"
-required-features = ["cli"]
+required-features = ["mcp-stub"]
 
 [dependencies]
 # Onde Agent Platform: the ACP server, terminal UI and MCP layer, from the onde-ed workspace.

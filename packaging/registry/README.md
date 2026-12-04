@@ -15,8 +15,8 @@ Everything needed to list splitfire-agent in the [ACP registry](https://agentcli
 
 ## Submitting
 
-1. Tag and push the release: `git tag v1.0.0 && git push origin v1.0.0`. Wait for the `release`
-   workflow to attach the five archives.
+1. Tag and push the release: `git tag v1.0.0 && git push origin v1.0.0`. Wait for the
+   `CLI Release GitHub` workflow to attach the five archives.
 2. Optionally add `sha256` fields to `agent.json` for each archive (recommended, not required).
    The archive names are fixed by the workflow.
 3. Fork the registry repo, then from its checkout:
@@ -24,7 +24,7 @@ Everything needed to list splitfire-agent in the [ACP registry](https://agentcli
    ```sh
    mkdir splitfire-agent
    cp agent.json splitfire-agent/agent.json
-   cp ../assets/icon.svg splitfire-agent/icon.svg   # the icon must sit next to agent.json
+   cp ../../assets/icon.svg splitfire-agent/icon.svg   # the icon must sit next to agent.json
    SKIP_URL_VALIDATION=1 uv run --with jsonschema .github/workflows/build_registry.py
    ```
 

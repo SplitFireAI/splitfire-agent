@@ -1,6 +1,6 @@
 name: CLI Release winget
 
-# Dispatched manually once the GitHub release and its checksums.txt exist.
+# Dispatched by release-github.yml once the GitHub release and its checksums.txt exist.
 #
 # winget manifests live in microsoft/winget-pkgs, and `wingetcreate update`
 # only works on a package that is already there. So this workflow branches:
@@ -47,6 +47,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
 
       - name: Resolve tag, version and release date
         id: release

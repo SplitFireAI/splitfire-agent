@@ -1,0 +1,118 @@
+name: CLI Release NPM
+
+# Dispatched by release-crates.yml. Trusted publishing, no token: all six packages need a
+# trusted publisher on npmjs.com naming this file. A package that doesn't exist yet can't have
+# one, so the first version is published with packaging/npm/scripts/publish-first.sh.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.0)"
+        required: true
+
+concurrency:
+  # Queue a re-dispatched tag behind the original: a cancelled publish can leave a channel
+  # half-updated, whereas a queued duplicate finds the version published and exits clean.
+  group: ${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    name: Publish @splitfireai/agent-${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest, name: darwin-arm64 }
+          - { target: x86_64-apple-darwin, os: macos-15-intel, name: darwin-x64 }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, name: linux-x64 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, name: linux-arm64 }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, name: windows-x64 }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Check the tag matches every manifest
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/check-release-versions.mjs --tag "$TAG"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: npm-${{ matrix.target }}
+      - run: cargo build --release --locked --bin splitfire-agent --target ${{ matrix.target }}
+      # The exe must not import the VC++ runtime DLLs (see .cargo/config.toml), or it fails to
+      # load on a machine without the redistributable.
+      - name: Check static CRT
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows/check-static-crt.ps1 -Path target/${{ matrix.target }}/release/splitfire-agent.exe
+      - name: Smoke test
+        shell: bash
+        run: target/${{ matrix.target }}/release/splitfire-agent --version
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+      - name: Publish
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          if npm view "@splitfireai/agent-$NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "@splitfireai/agent-$NAME@$VERSION is already on npm, skipping"
+            exit 0
+          fi
+          binary="target/$TARGET/release/splitfire-agent"
+          if [ "$RUNNER_OS" = "Windows" ]; then binary="$binary.exe"; fi
+          node packaging/npm/scripts/render-platform-package.cjs "$NAME" "$VERSION" "$binary"
+          cd "packaging/npm/dist/agent-$NAME"
+          npm publish --access public
+
+  wrapper:
+    name: Publish @splitfireai/agent
+    # Only once every platform is live: a wrapper pointing at a missing package is a broken install.
+    needs: platform
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Check the tag matches every manifest
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/check-release-versions.mjs --tag "$TAG"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+      - name: Publish
+        working-directory: packaging/npm/agent
+        run: |
+          if npm view "@splitfireai/agent@$VERSION" version >/dev/null 2>&1; then
+            echo "@splitfireai/agent@$VERSION is already on npm, skipping"
+            exit 0
+          fi
+          npm ci
+          node ../scripts/render-main-package.cjs
+          npm run build
+          npm publish --access public

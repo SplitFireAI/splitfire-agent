@@ -8,6 +8,9 @@
 
 <p align="center">
   <a href="https://crates.io/crates/splitfire-agent"><img src="https://img.shields.io/crates/v/splitfire-agent?style=flat-square&labelColor=17211D&color=235843" alt="crates.io"></a>
+  <a href="https://www.npmjs.com/package/@splitfireai/agent"><img src="https://img.shields.io/npm/v/@splitfireai/agent?style=flat-square&labelColor=17211D&color=235843" alt="npm"></a>
+  <a href="https://pypi.org/project/splitfire-agent/"><img src="https://img.shields.io/pypi/v/splitfire-agent?style=flat-square&labelColor=17211D&color=235843" alt="PyPI"></a>
+  <a href="https://www.nuget.org/packages/SplitFireAI.Agent"><img src="https://img.shields.io/nuget/v/SplitFireAI.Agent?style=flat-square&labelColor=17211D&color=235843" alt="NuGet"></a>
   <a href="https://github.com/SplitFireAI/splitfire-agent/releases"><img src="https://img.shields.io/github/v/release/SplitFireAI/splitfire-agent?style=flat-square&labelColor=17211D&color=235843" alt="Release"></a>
   <a href="https://github.com/SplitFireAI/splitfire-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/SplitFireAI/splitfire-agent/ci.yml?style=flat-square&labelColor=17211D&color=235843&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-235843?style=flat-square&labelColor=17211D" alt="License"></a>
@@ -23,12 +26,12 @@ tools instead of having the model recall them. It runs on
 ## Install
 
 ```sh
-cargo install splitfire-agent
+cargo install splitfire-agent   # or brew, npm, pip, dotnet, winget, scoop
 splitfire-agent --setup   # store your Onde API key
 ```
 
 Browser sign-in (`splitfire-agent --login`) ships with the release after 1.3.0. Binaries are on the
-[releases page](https://github.com/SplitFireAI/splitfire-agent/releases). More in [docs/install.md](docs/install.md).
+[releases page](https://github.com/SplitFireAI/splitfire-agent/releases). Every channel is in [docs/install.md](docs/install.md).
 
 ## Use it your way
 

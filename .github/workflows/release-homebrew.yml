@@ -1,0 +1,113 @@
+name: CLI Release Homebrew
+
+# Dispatched by release-github.yml. HOMEBREW_TAP_TOKEN needs write access to the tap only.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.0)"
+        required: true
+
+concurrency:
+  # Queue a re-dispatched tag behind the original: a cancelled publish can leave a channel
+  # half-updated, whereas a queued duplicate finds the version published and exits clean.
+  group: ${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REPO: SplitFireAI/splitfire-agent
+
+jobs:
+  update-homebrew-tap:
+    name: Update the Homebrew tap
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read checksums.txt from the release
+        id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --pattern checksums.txt --dir artifacts/
+          for name in darwin-arm64.tar.gz darwin-x64.tar.gz linux-arm64.tar.gz linux-x64.tar.gz; do
+            hash=$(awk -v file="splitfire-agent-$name" '$2 == file { print $1 }' artifacts/checksums.txt)
+            if [ -z "$hash" ]; then
+              echo "::error::checksums.txt has no splitfire-agent-$name"
+              exit 1
+            fi
+            key=${name%%.*}
+            echo "${key//-/_}=$hash" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/checkout@v5
+        with:
+          repository: SplitFireAI/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+      - name: Write the formula
+        env:
+          TAG: ${{ inputs.tag }}
+          DARWIN_ARM64: ${{ steps.sha.outputs.darwin_arm64 }}
+          DARWIN_X64: ${{ steps.sha.outputs.darwin_x64 }}
+          LINUX_ARM64: ${{ steps.sha.outputs.linux_arm64 }}
+          LINUX_X64: ${{ steps.sha.outputs.linux_x64 }}
+        run: |
+          base="https://github.com/$REPO/releases/download/$TAG"
+          mkdir -p homebrew-tap/Formula
+          cat > homebrew-tap/Formula/splitfire-agent.rb <<FORMULA
+          # frozen_string_literal: true
+
+          # Written by the release workflow of $REPO.
+          class SplitfireAgent < Formula
+            desc 'Music assistant that speaks the Agent Client Protocol'
+            homepage 'https://github.com/$REPO'
+            version '${TAG#v}'
+            license 'Apache-2.0'
+
+            on_macos do
+              on_arm do
+                url '$base/splitfire-agent-darwin-arm64.tar.gz'
+                sha256 '$DARWIN_ARM64'
+              end
+              on_intel do
+                url '$base/splitfire-agent-darwin-x64.tar.gz'
+                sha256 '$DARWIN_X64'
+              end
+            end
+
+            on_linux do
+              on_arm do
+                url '$base/splitfire-agent-linux-arm64.tar.gz'
+                sha256 '$LINUX_ARM64'
+              end
+              on_intel do
+                url '$base/splitfire-agent-linux-x64.tar.gz'
+                sha256 '$LINUX_X64'
+              end
+            end
+
+            def install
+              bin.install 'splitfire-agent'
+            end
+
+            test do
+              system "#{bin}/splitfire-agent", '--version'
+            end
+          end
+          FORMULA
+          ruby -c homebrew-tap/Formula/splitfire-agent.rb
+          cat homebrew-tap/Formula/splitfire-agent.rb
+      - name: Commit and push
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd homebrew-tap
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/splitfire-agent.rb
+          git diff --cached --quiet && echo "No changes to commit" && exit 0
+          git commit -m "Update splitfire-agent to ${TAG#v}"
+          git push

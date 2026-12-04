@@ -1,0 +1,174 @@
+name: CLI Release NuGet
+
+# Dispatched by release-crates.yml. Trusted publishing: nuget.org needs a policy for this
+# repository naming this file, and NUGET_USER holds the profile name (not the email) of the
+# account that owns it. NuGet versions can't be deleted, hence the smoke test before the push.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.0)"
+        required: true
+
+concurrency:
+  # Queue a re-dispatched tag behind the original: a cancelled publish can leave a channel
+  # half-updated, whereas a queued duplicate finds the version published and exits clean.
+  group: ${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: 8.0.x
+
+jobs:
+  native:
+    name: Native binary (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest, name: darwin-arm64 }
+          - { target: x86_64-apple-darwin, os: macos-15-intel, name: darwin-x64 }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, name: linux-x64 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, name: linux-arm64 }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, name: windows-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Check the tag matches every manifest
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/check-release-versions.mjs --tag "$TAG"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: nuget-${{ matrix.target }}
+      - run: cargo build --release --locked --bin splitfire-agent --target ${{ matrix.target }}
+      # The exe must not import the VC++ runtime DLLs (see .cargo/config.toml), or it fails to
+      # load on a machine without the redistributable.
+      - name: Check static CRT
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows/check-static-crt.ps1 -Path target/${{ matrix.target }}/release/splitfire-agent.exe
+      - name: Smoke test
+        shell: bash
+        run: target/${{ matrix.target }}/release/splitfire-agent --version
+      - name: Lay out the binary by platform
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          binary=splitfire-agent
+          if [ "$RUNNER_OS" = "Windows" ]; then binary=splitfire-agent.exe; fi
+          mkdir -p "native/$NAME"
+          cp "target/$TARGET/release/$binary" "native/$NAME/"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.name }}
+          path: native
+
+  pack:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Check the tag matches every manifest
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/check-release-versions.mjs --tag "$TAG"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          path: packaging/nuget/splitfire-agent/native
+          merge-multiple: true
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - run: >
+          dotnet pack packaging/nuget/splitfire-agent/SplitFireAI.Agent.csproj
+          --configuration Release --output packaging/nuget/dist -p:PackageVersion="$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nupkg
+          path: packaging/nuget/dist/*.nupkg
+
+  smoke-test:
+    name: Smoke test (${{ matrix.os }})
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nupkg
+          path: dist
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Install from the local package and run it
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          # <clear/> keeps nuget.org out, so a re-run still tests the package just built.
+          printf '<configuration><packageSources><clear /><add key="local" value="./dist" /></packageSources></configuration>\n' > NuGet.Config
+          dotnet tool install SplitFireAI.Agent --tool-path .tool --configfile NuGet.Config --version "${TAG#v}"
+          .tool/splitfire-agent --version
+
+  publish:
+    name: Publish to NuGet
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nupkg
+          path: dist
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Check whether NuGet already has this version
+        id: published
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          status=$(curl -s -o index.json -w '%{http_code}' https://api.nuget.org/v3-flatcontainer/splitfireai.agent/index.json)
+          case "$status" in
+            200) if grep -qF "\"${TAG#v}\"" index.json; then exists=true; else exists=false; fi ;;
+            404) exists=false ;;
+            *) echo "::error::NuGet answered $status"; exit 1 ;;
+          esac
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+      - uses: NuGet/login@v1
+        id: login
+        if: steps.published.outputs.exists != 'true'
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Push
+        if: steps.published.outputs.exists != 'true'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: >
+          dotnet nuget push dist/*.nupkg --api-key "$NUGET_API_KEY"
+          --source https://api.nuget.org/v3/index.json --skip-duplicate
