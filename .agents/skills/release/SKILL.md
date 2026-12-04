@@ -74,7 +74,7 @@ node scripts/check-release-versions.mjs
 ```
 
 To bump: edit `version` in `Cargo.toml`, run `cargo build` to refresh `Cargo.lock`, then
-`node scripts/sync-release-version.mjs`, which writes it into `registry/agent.json`, the npm
+`node scripts/sync-release-version.mjs`, which writes it into `packaging/registry/agent.json`, the npm
 wrapper and the NuGet project (PyPI reads Cargo.toml). Commit on `development` (or the release
 branch) before continuing.
 

@@ -34,7 +34,6 @@ src/tools/             theory, audio analysis and separation-library tools
 src/theory/            pitch, interval, scale, chord, key, tempo
 src/audio/             decoding and analysis
 src/embed/             glue for Tauri hosts, embed feature
-registry/              ACP registry submission
-packaging/             npm, PyPI, NuGet, winget and Windows packaging
+packaging/             npm, PyPI, NuGet, winget and Windows packaging, ACP registry submission
 scripts/               keeps the manifests at the version in Cargo.toml
 ```

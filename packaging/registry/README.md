@@ -24,7 +24,7 @@ Everything needed to list splitfire-agent in the [ACP registry](https://agentcli
    ```sh
    mkdir splitfire-agent
    cp agent.json splitfire-agent/agent.json
-   cp ../assets/icon.svg splitfire-agent/icon.svg   # the icon must sit next to agent.json
+   cp ../../assets/icon.svg splitfire-agent/icon.svg   # the icon must sit next to agent.json
    SKIP_URL_VALIDATION=1 uv run --with jsonschema .github/workflows/build_registry.py
    ```
 
