@@ -1,28 +1,53 @@
 name: CLI Release Crates.io
 
+# The one workflow a tag starts. It publishes the crate, then dispatches the other channels,
+# each of which can also be re-run on its own with `-f tag=vX.Y.Z`.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.0)"
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       id-token: write # required for the OIDC token exchange with crates.io
     steps:
       - uses: actions/checkout@v5
-      # Fail fast when the tag and the manifests disagree: crates.io and the ACP registry listing
-      # would otherwise reject, or quietly carry, the wrong version.
-      - name: Check the tag matches Cargo.toml and registry/agent.json
-        shell: bash
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      # Fail fast when the tag and the manifests disagree: a registry would otherwise reject,
+      # or quietly carry, the wrong version.
+      - name: Check the tag matches every manifest
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          crate=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          listed=$(grep -m1 '"version"' registry/agent.json | cut -d'"' -f4)
-          if [ "v$crate" != "$GITHUB_REF_NAME" ] || [ "$listed" != "$crate" ]; then
-            echo "tag $GITHUB_REF_NAME, Cargo.toml $crate, registry/agent.json $listed: they must all match"
-            exit 1
-          fi
+          node scripts/check-release-versions.mjs --tag "$TAG"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Check whether crates.io already has this version
+        id: published
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' -A 'splitfire-agent-release-workflow' \
+            "https://crates.io/api/v1/crates/splitfire-agent/$VERSION")
+          case "$status" in
+            200) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::crates.io answered $status"; exit 1 ;;
+          esac
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.published.outputs.exists != 'true'
       # Trusted publishing: no long-lived token to store or rotate. This action
       # exchanges a GitHub OIDC token for a short-lived crates.io token (valid 30
       # minutes) and revokes it in its post step.
@@ -32,10 +57,34 @@ jobs:
       # (release-crates.yml). The workflow filename is part of the trust check,
       # so renaming this file breaks publishing until crates.io is updated too.
       - uses: rust-lang/crates-io-auth-action@v1.0.5
+        if: steps.published.outputs.exists != 'true'
         id: auth
-      # Publishes the version in Cargo.toml to crates.io. crates.io is immutable:
-      # a version can only be published once (then yanked, never replaced), so the
-      # tag's Cargo.toml version must not already be on crates.io.
+      # Publishes the version in Cargo.toml to crates.io. crates.io is immutable: a version
+      # can only be published once (then yanked, never replaced).
       - run: cargo publish --locked
+        if: steps.published.outputs.exists != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  dispatch-distributions:
+    name: Trigger the other channels
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        with:
+          script: |
+            const tag = process.env.TAG
+            for (const workflow_id of ['release-github.yml', 'release-npm.yml', 'release-pypi.yml', 'release-nuget.yml']) {
+              await github.rest.actions.createWorkflowDispatch({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id,
+                ref: tag,
+                inputs: { tag },
+              })
+            }

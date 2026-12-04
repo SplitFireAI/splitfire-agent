@@ -10,3 +10,13 @@
 # Local env
 .env
 .env.local
+
+# Rendered and built packages
+/packaging/npm/dist/
+/packaging/npm/agent/node_modules/
+/packaging/npm/agent/lib/
+/packaging/nuget/dist/
+/packaging/nuget/splitfire-agent/native/
+/packaging/nuget/splitfire-agent/bin/
+/packaging/nuget/splitfire-agent/obj/
+/packaging/pypi/splitfire-agent/dist/

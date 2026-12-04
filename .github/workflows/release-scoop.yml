@@ -1,0 +1,83 @@
+name: CLI Release Scoop
+
+# Dispatched by release-github.yml. SCOOP_BUCKET_TOKEN needs write access to the bucket only.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.0)"
+        required: true
+
+concurrency:
+  # Queue a re-dispatched tag behind the original: a cancelled publish can leave a channel
+  # half-updated, whereas a queued duplicate finds the version published and exits clean.
+  group: ${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REPO: SplitFireAI/splitfire-agent
+
+jobs:
+  update-scoop-bucket:
+    name: Update the Scoop bucket
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read checksums.txt from the release
+        id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --pattern checksums.txt --dir artifacts/
+          for name in windows-x64.zip; do
+            hash=$(awk -v file="splitfire-agent-$name" '$2 == file { print $1 }' artifacts/checksums.txt)
+            if [ -z "$hash" ]; then
+              echo "::error::checksums.txt has no splitfire-agent-$name"
+              exit 1
+            fi
+            key=${name%%.*}
+            echo "${key//-/_}=$hash" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/checkout@v5
+        with:
+          repository: SplitFireAI/scoop-bucket
+          token: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          path: scoop-bucket
+      - name: Write the manifest
+        env:
+          TAG: ${{ inputs.tag }}
+          WINDOWS_X64: ${{ steps.sha.outputs.windows_x64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p scoop-bucket/bucket
+          jq -n --arg repo "https://github.com/$REPO" --arg version "${TAG#v}" --arg hash "$WINDOWS_X64" '
+            def asset(v): $repo + "/releases/download/v" + v + "/splitfire-agent-windows-x64.zip";
+            {
+              version: $version,
+              description: "Music assistant that speaks the Agent Client Protocol.",
+              homepage: $repo,
+              license: "Apache-2.0",
+              architecture: { "64bit": { url: asset($version), hash: $hash } },
+              bin: "splitfire-agent.exe",
+              checkver: { github: $repo },
+              autoupdate: {
+                architecture: { "64bit": { url: asset("$version") } },
+                hash: { url: ($repo + "/releases/download/v$version/checksums.txt") }
+              }
+            }' > scoop-bucket/bucket/splitfire-agent.json
+          cat scoop-bucket/bucket/splitfire-agent.json
+      - name: Commit and push
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd scoop-bucket
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add bucket/splitfire-agent.json
+          git diff --cached --quiet && echo "No changes to commit" && exit 0
+          git commit -m "Update splitfire-agent to ${TAG#v}"
+          git push

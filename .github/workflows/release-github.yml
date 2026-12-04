@@ -1,8 +1,19 @@
 name: CLI Release GitHub
 
+# Dispatched by release-crates.yml. Once the archives and checksums.txt are attached it
+# dispatches the channels that point at them: Homebrew, Scoop and winget.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.0)"
+        required: true
+
+concurrency:
+  # Queue a re-dispatched tag behind the original: a cancelled publish can leave a channel
+  # half-updated, whereas a queued duplicate finds the version published and exits clean.
+  group: ${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -15,33 +26,37 @@ jobs:
         include:
           - { target: aarch64-apple-darwin, os: macos-latest, name: darwin-arm64 }
           - { target: x86_64-apple-darwin, os: macos-15-intel, name: darwin-x64 }
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest, name: linux-x64 }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm, name: linux-arm64 }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, name: linux-x64 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, name: linux-arm64 }
           - { target: x86_64-pc-windows-msvc, os: windows-latest, name: windows-x64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      # Fail fast when the tag and the manifests disagree: crates.io and the ACP registry listing
-      # would otherwise reject, or quietly carry, the wrong version.
-      - name: Check the tag matches Cargo.toml and registry/agent.json
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Check the tag matches every manifest
         shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          crate=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          listed=$(grep -m1 '"version"' registry/agent.json | cut -d'"' -f4)
-          if [ "v$crate" != "$GITHUB_REF_NAME" ] || [ "$listed" != "$crate" ]; then
-            echo "tag $GITHUB_REF_NAME, Cargo.toml $crate, registry/agent.json $listed: they must all match"
-            exit 1
-          fi
+          node scripts/check-release-versions.mjs --tag "$TAG"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
       - run: cargo build --release --locked --bin splitfire-agent --target ${{ matrix.target }}
       # The exe must not import the VC++ runtime DLLs (see .cargo/config.toml), or it fails to
       # load on a machine without the redistributable.
       - name: Check static CRT
-        if: matrix.os == 'windows-latest'
+        if: runner.os == 'Windows'
         shell: pwsh
         run: ./packaging/windows/check-static-crt.ps1 -Path target/${{ matrix.target }}/release/splitfire-agent.exe
+      - name: Smoke test
+        shell: bash
+        run: target/${{ matrix.target }}/release/splitfire-agent --version
       - name: Package archive
         shell: bash
         run: |
@@ -58,13 +73,14 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
         run: |
           # Create the release once (first matrix job wins; others no-op).
           # Tolerate only the already-exists race: a genuinely failed create
           # makes `gh release view` fail too, so the step still fails loudly.
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            || gh release view "$GITHUB_REF_NAME" >/dev/null
-          gh release upload "$GITHUB_REF_NAME" "$asset" --clobber
+          gh release create "$TAG" --verify-tag --generate-notes \
+            || gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" "$asset" --clobber
 
   checksums:
     name: Publish checksums.txt
@@ -74,9 +90,10 @@ jobs:
       - name: Download all release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
         run: |
           mkdir -p artifacts
-          gh release download "$GITHUB_REF_NAME" \
+          gh release download "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --pattern "splitfire-agent-*" \
             --dir artifacts/
@@ -90,7 +107,31 @@ jobs:
       - name: Upload checksums.txt
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
         run: |
-          gh release upload "$GITHUB_REF_NAME" \
+          gh release upload "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             artifacts/checksums.txt --clobber
+
+  dispatch:
+    name: Trigger Homebrew, Scoop and winget
+    needs: checksums
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        with:
+          script: |
+            const tag = process.env.TAG
+            for (const workflow_id of ['release-homebrew.yml', 'release-scoop.yml', 'release-winget.yml']) {
+              await github.rest.actions.createWorkflowDispatch({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id,
+                ref: tag,
+                inputs: { tag },
+              })
+            }
