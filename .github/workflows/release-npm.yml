@@ -36,6 +36,9 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # The tag checkout must keep LF endings: the manifest check reads Cargo.lock.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag }}
@@ -91,6 +94,9 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # The tag checkout must keep LF endings: the manifest check reads Cargo.lock.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag }}

@@ -36,6 +36,9 @@ jobs:
           - { target: x86_64-pc-windows-msvc, os: windows-latest, name: windows-x64 }
     runs-on: ${{ matrix.os }}
     steps:
+      # The tag checkout must keep LF endings: the manifest check reads Cargo.lock.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag }}
@@ -81,6 +84,9 @@ jobs:
     needs: native
     runs-on: ubuntu-latest
     steps:
+      # The tag checkout must keep LF endings: the manifest check reads Cargo.lock.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag }}
