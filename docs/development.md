@@ -27,8 +27,7 @@ Cloud and is skipped unless `ONDE_API_KEY` is set.
 src/main.rs            flags and mode dispatch (ACP, TUI, --login, --logout, --setup, --list-models)
 src/lib.rs             the library: the Profile and its public pieces, for embedding apps
 src/profile.rs         the ed-acp Profile: identity, tools, commands, built-in demucs
-src/onde_auth.rs       "Sign in with Onde" (loopback + PKCE), cli feature
-src/onde_sign_in.rs    sign-in wiring for editors, --login and --logout, cli feature
+src/onde_auth.rs       "Sign in with Onde" on ed-acp's shared OndeSignIn, cli feature
 src/prompt.rs          system prompt and slash commands
 src/tools/             theory, audio analysis and separation-library tools
 src/theory/            pitch, interval, scale, chord, key, tempo
