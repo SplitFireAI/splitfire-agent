@@ -88,7 +88,7 @@ async fn main() -> anyhow::Result<()> {
     } else if has("--login") {
         splitfire_agent::login_from_terminal(INFO).await?;
     } else if has("--logout") {
-        splitfire_agent::logout_from_terminal(INFO)?;
+        splitfire_agent::logout_from_terminal(INFO).await?;
     } else if has("--list-models") {
         cli::list_models(&INFO).await?;
     } else if has("--acp") || !std::io::stdin().is_terminal() {

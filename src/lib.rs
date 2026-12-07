@@ -10,8 +10,6 @@ mod audio;
 pub mod embed;
 #[cfg(feature = "cli")]
 mod onde_auth;
-#[cfg(feature = "cli")]
-mod onde_sign_in;
 pub mod profile;
 mod prompt;
 mod theory;
