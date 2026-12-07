@@ -27,7 +27,8 @@ as `--ref` and keep the tag in `-f tag=`. Dispatching needs the workflow file on
 crates.io, npm, PyPI and NuGet use **trusted publishing** (OIDC), so there is no token to rotate,
 and each registry's policy names the workflow file: renaming one breaks its channel. The secrets
 are `HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN`, `WINGET_ISSUE_TOKEN`, `WINGET_PR_TOKEN` and
-`NUGET_USER` (a profile name).
+`NUGET_USER` (the nuget.org profile name of the person who created the policy, not the
+`SplitFireAI` organization; the organization name fails at `NuGet/login`).
 
 Branch model: work lands on `development` (via PRs); `main` is the release branch;
 every tag points at a commit that is on `main`. Previous tags were plain annotated
@@ -161,6 +162,10 @@ winget goes through Microsoft's review, so its pull request can stay open for da
 - `crates-io-auth-action` is pinned to `v1.0.5` deliberately: the action repo has
   no moving `v1` tag (only `v1.0.x`), so the `@v1` shown in the crates.io docs
   example fails to resolve. Bump the pin when a newer release lands.
-- If a platform build fails after the tag is pushed, fix the cause and re-run the
-  failed jobs (`gh run rerun <run-id> --failed`); the release-create step tolerates
-  an already-existing release and `--clobber`s assets, so re-runs are safe.
+- If a channel fails after the tag is pushed on something transient or on a secret or
+  registry setting, re-run the failed jobs (`gh run rerun <run-id> --failed`). If the fix
+  is in a workflow file, a re-run still uses the old file: merge the fix, bring it to
+  `main`, and start a new run with
+  `gh workflow run release-<channel>.yml --ref main -f tag=vX.Y.Z`. The tag still selects
+  the sources, so a fix outside the workflow files does not reach that tag. The
+  release-create step tolerates an existing release and `--clobber`s assets.
