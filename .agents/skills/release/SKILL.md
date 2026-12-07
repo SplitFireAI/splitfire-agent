@@ -78,6 +78,13 @@ To bump: edit `version` in `Cargo.toml`, run `cargo build` to refresh `Cargo.loc
 wrapper and the NuGet project (PyPI reads Cargo.toml). Commit on `development` (or the release
 branch) before continuing.
 
+The sync script doesn't touch the docs. Look for notes and version pins that this release makes
+stale, such as "ships with the release after X.Y.Z", and fix them in the same commit:
+
+```sh
+git grep -nE 'release after|Until then|version = "[0-9]' -- README.md docs
+```
+
 ## 2. Run the gate
 
 CI runs exactly these three; run them locally and get them green before tagging. Use
