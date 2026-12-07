@@ -20,8 +20,7 @@ scoop bucket add splitfireai https://github.com/SplitFireAI/scoop-bucket
 scoop install splitfire-agent
 ```
 
-Homebrew, Scoop, npm, PyPI and NuGet start with the release after 1.3.0. winget lists the package
-once Microsoft has accepted it.
+winget lists the package once Microsoft has accepted it.
 
 Binaries for macOS and Linux (arm64 and x64) and Windows (x64) are also on the
 [releases page](https://github.com/SplitFireAI/splitfire-agent/releases). To build from source:
@@ -31,9 +30,6 @@ cargo build --release   # -> target/release/splitfire-agent
 ```
 
 ## Sign in
-
-Browser sign-in (`--login`) ships with the release after 1.3.0. Until then, build from source to
-use it, or run `--setup`.
 
 ```sh
 splitfire-agent --login

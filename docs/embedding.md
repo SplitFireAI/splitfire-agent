@@ -7,9 +7,9 @@ the key store — lives in the published [`ed-acp-tauri`](https://crates.io/crat
 crate. The SplitFire-only pieces live here, behind the off-by-default `embed` feature:
 
 ```toml
-splitfire-agent = { version = "1.3", default-features = false, features = ["embed"] }
-ed-acp-tauri = "1.5"
-ed-acp = "1.5"
+splitfire-agent = { version = "1.5", default-features = false, features = ["embed"] }
+ed-acp-tauri = "1.7"
+ed-acp = "1.7"
 ```
 
 `splitfire_agent::embed` has no `tauri` dependency; anything that needs the app's identifier
