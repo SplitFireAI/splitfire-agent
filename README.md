@@ -30,7 +30,7 @@ cargo install splitfire-agent   # or brew, npm, pip, dotnet, winget, scoop
 splitfire-agent --setup   # store your Onde API key
 ```
 
-Browser sign-in (`splitfire-agent --login`) ships with the release after 1.3.0. Binaries are on the
+To sign in through the browser instead, run `splitfire-agent --login`. Binaries are on the
 [releases page](https://github.com/SplitFireAI/splitfire-agent/releases). Every channel is in [docs/install.md](docs/install.md).
 
 ## Use it your way
