@@ -1,8 +1,9 @@
 name: CLI Release NPM
 
-# Dispatched by release-crates.yml. Trusted publishing, no token: all six packages need a
-# trusted publisher on npmjs.com naming this file. A package that doesn't exist yet can't have
-# one, so the first version is published with packaging/npm/scripts/publish-first.sh.
+# Dispatched by release-crates.yml. Trusted publishing, no token: the wrapper and every platform
+# package in packaging/npm/platforms.cjs need a trusted publisher on npmjs.com naming this file.
+# A package that doesn't exist yet can't have one, so packaging/npm/scripts/setup-trusted-publishing.sh
+# publishes a placeholder and attaches the publisher. Run it before the first tag that adds a package.
 on:
   workflow_dispatch:
     inputs:

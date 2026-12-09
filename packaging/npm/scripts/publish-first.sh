@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The one-time manual npm publish. Trusted publishing can only be set up on a package that
-# already exists, so the first version of all six packages is published by hand, from the
-# binaries of a finished GitHub release. Needs `gh`, `npm` (logged in to the splitfireai org)
-# and Node.
+# Fallback: publish real versions of every package by hand, from the binaries of a finished
+# GitHub release. Normally use setup-trusted-publishing.sh instead, which publishes a placeholder
+# and attaches the trusted publisher so CI can publish the real versions. Needs `gh`, `npm`
+# (logged in to the splitfireai org) and Node.
 #
 #   packaging/npm/scripts/publish-first.sh v1.4.0            # publishes
 #   packaging/npm/scripts/publish-first.sh v1.4.0 --dry-run  # packs only
