@@ -3,31 +3,38 @@
 Everything needed to list splitfire-agent in the [ACP registry](https://agentclientprotocol.com/get-started/registry)
 ([agentclientprotocol/registry](https://github.com/agentclientprotocol/registry)).
 
-## Prerequisites (done in this repo)
+## What the registry checks
 
-- `initialize` advertises an agent auth method (`onde`, the browser sign-in); registry CI requires
-  agent or terminal auth. With a provider named in the environment, or a stored `openai` or `local`
-  setup, it advertises `terminal-setup` (runs `--setup`) to clients that can run it.
-- `session/new` and `session/prompt` return `AUTH_REQUIRED` when no Onde API key is configured;
-  a stored key is picked up without a restart.
-- The release workflow builds binaries for all five registry platforms on `v*` tags.
-- 16x16 monochrome `currentColor` icon at `assets/icon.svg`.
+- `initialize` advertises an agent auth method (`onde`, the browser sign-in). With a provider named
+  in the environment, or a stored `openai` or `local` setup, it advertises `terminal-setup` (runs
+  `--setup`) to clients that can run it.
+- `session/new` and `session/prompt` return `AUTH_REQUIRED` when no Onde API key is configured.
+- `icon.svg` is 16x16 and uses only `currentColor`. The source is `assets/icon.svg`: the two
+  slanted bars of the splitfire.ai mark, redrawn on the pixel grid.
+- The archives in `agent.json` exist. Their names carry no version, so the registry's updater
+  can follow `v*` releases without a manual change.
 
-## Submitting
+## First submission
 
-1. Tag and push the release: `git tag v1.0.0 && git push origin v1.0.0`. Wait for the
-   `CLI Release GitHub` workflow to attach the five archives.
-2. Optionally add `sha256` fields to `agent.json` for each archive (recommended, not required).
-   The archive names are fixed by the workflow.
-3. Fork the registry repo, then from its checkout:
+1. Release a version (see `.agents/skills/release`) and wait for `CLI Release GitHub` to attach the
+   five archives. `agent.json` here must be at that version (`scripts/sync-release-version.mjs`).
+2. Fork the registry repo and branch from its `main`:
 
    ```sh
    mkdir splitfire-agent
-   cp agent.json splitfire-agent/agent.json
-   cp ../../assets/icon.svg splitfire-agent/icon.svg   # the icon must sit next to agent.json
-   SKIP_URL_VALIDATION=1 uv run --with jsonschema .github/workflows/build_registry.py
+   cp packaging/registry/agent.json splitfire-agent/agent.json
+   cp assets/icon.svg splitfire-agent/icon.svg     # the icon must sit next to agent.json
+   uv run --with jsonschema .github/workflows/build_registry.py
    ```
 
-   Drop `SKIP_URL_VALIDATION=1` once the release exists; the archive URLs are probed.
-4. Open the PR. Registry CI validates the schema and icon, and probes the binary for a valid
-   `authMethods` response with an empty sandbox `HOME`.
+   The script probes the archive URLs. Set `SKIP_URL_VALIDATION=1` only before the release exists.
+3. Add a `sha256` for each archive in the registry copy, taken from the release's `checksums.txt`.
+   Keep them out of `agent.json` here: they change with every release, and the registry's updater
+   rewrites them.
+4. Open the pull request. Registry CI validates the schema and icon, and starts the binary with an
+   empty sandbox `HOME` to check for a valid `authMethods` response.
+
+## Later releases
+
+The registry's updater opens the version bump itself. Only change the registry copy by hand when
+`agent.json` changes shape (description, platforms, arguments) or the icon changes.
