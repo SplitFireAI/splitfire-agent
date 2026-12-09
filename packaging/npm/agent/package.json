@@ -1,6 +1,6 @@
 {
   "name": "@splitfireai/agent",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "SplitFire AI Agent: a music assistant that speaks the Agent Client Protocol.",
   "keywords": ["splitfire", "agent", "acp", "agent-client-protocol", "music", "cli"],
   "license": "Apache-2.0",
