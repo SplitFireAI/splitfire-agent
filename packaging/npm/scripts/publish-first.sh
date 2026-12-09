@@ -30,7 +30,7 @@ publish() {
 
 for suffix in $(node -e 'console.log(require("./platforms.cjs").map((p) => p.suffix).join(" "))'); do
   mkdir -p "$work/$suffix"
-  if [ "$suffix" = "windows-x64" ]; then
+  if [[ "$suffix" == windows-* ]]; then
     unzip -q "$work/splitfire-agent-$suffix.zip" -d "$work/$suffix"
     binary="$work/$suffix/splitfire-agent.exe"
   else

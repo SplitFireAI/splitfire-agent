@@ -13,8 +13,15 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-$dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' |
-    Select-Object -First 1
+# dumpbin reads the imports of any architecture. Prefer the one built for this machine, then
+# fall back to the x64 one, which runs under emulation on Windows on Arm (the windows-11-arm
+# runner has no Hostarm64 toolset).
+$dumpbin = $null
+foreach ($candidate in @('Hostarm64\arm64', 'Hostx64\x64')) {
+    $dumpbin = & $vswhere -latest -products * -find "VC\Tools\MSVC\*\bin\$candidate\dumpbin.exe" |
+        Select-Object -First 1
+    if ($dumpbin) { break }
+}
 if (-not $dumpbin) {
     throw 'dumpbin.exe not found; is the MSVC toolset installed?'
 }

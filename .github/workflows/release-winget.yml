@@ -14,7 +14,8 @@ name: CLI Release winget
 # does not need someone to sit at a Windows box running `wingetcreate new`
 # interactively.
 #
-# splitfire-agent ships a single Windows x64 zip (splitfire-agent-windows-x64.zip).
+# splitfire-agent ships two Windows zips, splitfire-agent-windows-x64.zip and
+# splitfire-agent-windows-arm64.zip.
 # The SHA256 is extracted from the combined checksums.txt that the release
 # workflow uploads after all build jobs finish.
 on:
@@ -77,15 +78,17 @@ jobs:
 
           # checksums.txt lines: "<hash>  <filename>"
           # The schema wants 64 uppercase hex characters.
-          SHA_X64=$(grep 'splitfire-agent-windows-x64\.zip' artifacts/checksums.txt \
-            | awk '{print $1}' | tr '[:lower:]' '[:upper:]')
+          for arch in x64 arm64; do
+            sha=$(grep "splitfire-agent-windows-${arch}\.zip" artifacts/checksums.txt \
+              | awk '{print $1}' | tr '[:lower:]' '[:upper:]')
 
-          if [ -z "$SHA_X64" ]; then
-            echo "::error::Could not find splitfire-agent-windows-x64.zip in checksums.txt"
-            exit 1
-          fi
+            if [ -z "$sha" ]; then
+              echo "::error::Could not find splitfire-agent-windows-${arch}.zip in checksums.txt"
+              exit 1
+            fi
 
-          echo "sha_x64=${SHA_X64}" >> "$GITHUB_OUTPUT"
+            echo "sha_${arch}=${sha}" >> "$GITHUB_OUTPUT"
+          done
 
       - name: Check whether the package is already in winget-pkgs
         id: exists
@@ -131,6 +134,7 @@ jobs:
           TAG="${{ steps.release.outputs.tag }}"
           VERSION="${{ steps.release.outputs.version }}"
           SHA_X64="${{ steps.sha.outputs.sha_x64 }}"
+          SHA_ARM64="${{ steps.sha.outputs.sha_arm64 }}"
           RELEASE_DATE="${{ steps.release.outputs.date }}"
 
           mkdir -p manifests
@@ -142,6 +146,7 @@ jobs:
               -e "s|@TAG@|${TAG}|g" \
               -e "s|@REPO@|${REPO}|g" \
               -e "s|@SHA_X64@|${SHA_X64}|g" \
+              -e "s|@SHA_ARM64@|${SHA_ARM64}|g" \
               -e "s|@RELEASE_DATE@|${RELEASE_DATE}|g" \
               "$template" > "$out"
 
@@ -186,6 +191,7 @@ jobs:
 
           VERSION="${{ steps.release.outputs.version }}"
           TAG="${{ steps.release.outputs.tag }}"
+          # The form takes one URL; the manifest pull request carries both.
           INSTALLER="https://github.com/${REPO}/releases/download/${TAG}/splitfire-agent-windows-x64.zip"
 
           # winget-pkgs' Package Request is an issue *form*
@@ -267,11 +273,11 @@ jobs:
           $version = "${{ steps.release.outputs.version }}"
           $base    = "https://github.com/${env:REPO}/releases/download/$tag"
 
-          # Single x64 zip installer — no arch suffix needed in the URL hint.
+          # Each URL carries its architecture after the pipe.
           # Tee the output so we can scrape the PR url wingetcreate prints on success.
           .\wingetcreate.exe update $env:PACKAGE_IDENTIFIER `
             --version $version `
-            --urls "$base/splitfire-agent-windows-x64.zip|x64" `
+            --urls "$base/splitfire-agent-windows-x64.zip|x64" "$base/splitfire-agent-windows-arm64.zip|arm64" `
             --release-notes-url "https://github.com/${env:REPO}/releases/tag/$tag" `
             --release-date "${{ steps.release.outputs.date }}" `
             --prtitle "Update $env:PACKAGE_IDENTIFIER to version $version" `

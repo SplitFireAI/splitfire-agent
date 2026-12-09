@@ -46,6 +46,13 @@
         "args": [
           "--acp"
         ]
+      },
+      "windows-aarch64": {
+        "archive": "https://github.com/SplitFireAI/splitfire-agent/releases/download/v1.5.0/splitfire-agent-windows-arm64.zip",
+        "cmd": "splitfire-agent.exe",
+        "args": [
+          "--acp"
+        ]
       }
     }
   }

@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "$TAG" --repo "$REPO" --pattern checksums.txt --dir artifacts/
-          for name in windows-x64.zip; do
+          for name in windows-x64.zip windows-arm64.zip; do
             hash=$(awk -v file="splitfire-agent-$name" '$2 == file { print $1 }' artifacts/checksums.txt)
             if [ -z "$hash" ]; then
               echo "::error::checksums.txt has no splitfire-agent-$name"
@@ -51,21 +51,29 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           WINDOWS_X64: ${{ steps.sha.outputs.windows_x64 }}
+          WINDOWS_ARM64: ${{ steps.sha.outputs.windows_arm64 }}
         run: |
           set -euo pipefail
           mkdir -p scoop-bucket/bucket
-          jq -n --arg repo "https://github.com/$REPO" --arg version "${TAG#v}" --arg hash "$WINDOWS_X64" '
-            def asset(v): $repo + "/releases/download/v" + v + "/splitfire-agent-windows-x64.zip";
+          jq -n --arg repo "https://github.com/$REPO" --arg version "${TAG#v}" \
+            --arg x64 "$WINDOWS_X64" --arg arm64 "$WINDOWS_ARM64" '
+            def asset(v; arch): $repo + "/releases/download/v" + v + "/splitfire-agent-windows-" + arch + ".zip";
             {
               version: $version,
               description: "Music assistant that speaks the Agent Client Protocol.",
               homepage: $repo,
               license: "Apache-2.0",
-              architecture: { "64bit": { url: asset($version), hash: $hash } },
+              architecture: {
+                "64bit": { url: asset($version; "x64"), hash: $x64 },
+                arm64: { url: asset($version; "arm64"), hash: $arm64 }
+              },
               bin: "splitfire-agent.exe",
               checkver: { github: $repo },
               autoupdate: {
-                architecture: { "64bit": { url: asset("$version") } },
+                architecture: {
+                  "64bit": { url: asset("$version"; "x64") },
+                  arm64: { url: asset("$version"; "arm64") }
+                },
                 hash: { url: ($repo + "/releases/download/v$version/checksums.txt") }
               }
             }' > scoop-bucket/bucket/splitfire-agent.json
