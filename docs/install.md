@@ -22,7 +22,7 @@ scoop install splitfire-agent
 
 winget lists the package once Microsoft has accepted it.
 
-Binaries for macOS and Linux (arm64 and x64) and Windows (x64) are also on the
+Binaries for macOS, Linux and Windows, each on arm64 and x64, are also on the
 [releases page](https://github.com/SplitFireAI/splitfire-agent/releases). To build from source:
 
 ```sh

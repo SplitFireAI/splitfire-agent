@@ -136,9 +136,9 @@ gh run list --limit 10                  # one "CLI Release ..." run per channel
 gh release view vX.Y.Z
 ```
 
-A green GitHub release has six assets:
+A green GitHub release has seven assets:
 `splitfire-agent-{darwin-arm64,darwin-x64,linux-arm64,linux-x64}.tar.gz`,
-`splitfire-agent-windows-x64.zip` and `checksums.txt`. Then check each registry:
+`splitfire-agent-windows-{x64,arm64}.zip` and `checksums.txt`. Then check each registry:
 
 ```sh
 curl -s -A splitfire-agent-release https://crates.io/api/v1/crates/splitfire-agent | jq -r .crate.max_version

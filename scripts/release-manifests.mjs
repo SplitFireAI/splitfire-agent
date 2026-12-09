@@ -17,7 +17,7 @@ export function crateVersion() {
 export const places = [
   { path: "Cargo.lock", pattern: /(name = "splitfire-agent"\r?\nversion = ")([^"]+)(")/g, count: 1 },
   { path: "packaging/registry/agent.json", pattern: /("version": ")([^"]+)(")/g, count: 1 },
-  { path: "packaging/registry/agent.json", pattern: /(releases\/download\/v)([^/]+)(\/)/g, count: 5 },
+  { path: "packaging/registry/agent.json", pattern: /(releases\/download\/v)([^/]+)(\/)/g, count: 6 },
   { path: "packaging/npm/agent/package.json", pattern: /("version": ")([^"]+)(")/g, count: 1 },
   {
     path: "packaging/npm/agent/package-lock.json",

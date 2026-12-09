@@ -17,7 +17,7 @@ Everything needed to list splitfire-agent in the [ACP registry](https://agentcli
 ## First submission
 
 1. Release a version (see `.agents/skills/release`) and wait for `CLI Release GitHub` to attach the
-   five archives. `agent.json` here must be at that version (`scripts/sync-release-version.mjs`).
+   six archives. `agent.json` here must be at that version (`scripts/sync-release-version.mjs`).
 2. Fork the registry repo and branch from its `main`:
 
    ```sh

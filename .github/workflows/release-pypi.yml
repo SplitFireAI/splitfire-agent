@@ -30,6 +30,7 @@ jobs:
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04, name: linux-x64, manylinux: "2_28" }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, name: linux-arm64, manylinux: "2_28" }
           - { target: x86_64-pc-windows-msvc, os: windows-latest, name: windows-x64, manylinux: "off" }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm, name: windows-arm64, manylinux: "off" }
     runs-on: ${{ matrix.os }}
     steps:
       # The tag checkout must keep LF endings: the manifest check reads Cargo.lock.
@@ -45,15 +46,18 @@ jobs:
         run: |
           node scripts/check-release-versions.mjs --tag "$TAG"
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      # maturin refuses to build an arm64 wheel under an x64 interpreter, which is what the
+      # Windows arm64 runner finds first, so that job installs an arm64 Python before maturin.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.name == 'windows-arm64' && '3.13' || '3.x' }}
+          architecture: ${{ matrix.name == 'windows-arm64' && 'arm64' || '' }}
       - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
           working-directory: packaging/pypi/splitfire-agent
           args: --release --locked --compatibility pypi --out dist
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.x"
       - name: Smoke test the wheel
         shell: bash
         run: |

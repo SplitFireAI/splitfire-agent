@@ -18,7 +18,7 @@ splitfire-agent           # terminal UI
 splitfire-agent --acp     # ACP over stdio, for editors
 ```
 
-Binaries cover macOS and Linux (arm64 and x64) and Windows (x64).
+Binaries cover macOS, Linux and Windows, each on arm64 and x64.
 Documentation: [github.com/SplitFireAI/splitfire-agent](https://github.com/SplitFireAI/splitfire-agent#readme)
 
 ## License
