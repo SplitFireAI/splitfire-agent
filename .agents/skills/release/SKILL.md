@@ -56,11 +56,14 @@ The other channels, once each:
 - **PyPI:** a (pending) trusted publisher for `splitfire-agent`, workflow `release-pypi.yml`.
 - **NuGet:** a trusted publishing policy for `release-nuget.yml` with the glob `SplitFireAI.*`,
   and the `NUGET_USER` secret.
-- **npm:** trusted publishing needs an existing package. After the first GitHub release with this
-  layout, run `packaging/npm/scripts/publish-first.sh <tag>` logged in to the `splitfireai` org,
-  then add a trusted publisher with publish permission for `release-npm.yml` on
-  `@splitfireai/agent` and each of its five platform packages. The npm workflow fails until then;
-  re-run it afterwards and it skips what is published.
+- **npm:** a trusted publisher can only be attached to a package that exists. Log in to the
+  `splitfireai` org (`npm login`) and run `packaging/npm/scripts/setup-trusted-publishing.sh`
+  (`--dry-run` first if you like). It publishes a `0.0.0` placeholder for any missing package and
+  attaches a publisher for `release-npm.yml` with publish permission to the wrapper and every
+  platform package listed in `packaging/npm/platforms.cjs`. It needs your OTP, so it runs from
+  your machine, not CI. Run it again after adding a platform. Until every package has a
+  publisher, the npm workflow fails with `E404 PUT`; re-run it afterwards and it skips what is
+  published. `publish-first.sh <tag>` is the fallback that publishes real versions by hand.
 - **Homebrew and Scoop:** `SplitFireAI/homebrew-tap` and `SplitFireAI/scoop-bucket`, and a token
   for each with write access to that repository only.
 
