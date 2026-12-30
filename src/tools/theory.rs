@@ -198,7 +198,26 @@ fn scale_tool(a: ScaleArgs) -> Result<String> {
 #[derive(Deserialize)]
 struct ChordArgs {
     symbol: Option<String>,
-    notes: Option<Vec<String>>,
+    /// Read with [`note_names`]: small models send the list as text.
+    notes: Option<Value>,
+}
+
+/// Note names from a list, or from text such as `[Bb]`, `C, E, G` or `["C","E"]`.
+/// `None` when there are none to read.
+fn note_names(value: &Value) -> Option<Vec<String>> {
+    let names: Vec<String> = match value {
+        Value::Array(items) => items
+            .iter()
+            .map(|item| item.as_str().map(String::from))
+            .collect::<Option<_>>()?,
+        Value::String(text) => text
+            .split(|c: char| c.is_whitespace() || matches!(c, ',' | '[' | ']' | '"' | '\''))
+            .filter(|name| !name.is_empty())
+            .map(String::from)
+            .collect(),
+        _ => return None,
+    };
+    (!names.is_empty()).then_some(names)
 }
 
 fn chord_report(c: &Chord) -> String {
@@ -221,9 +240,9 @@ fn chord_report(c: &Chord) -> String {
 }
 
 fn chord_tool(a: ChordArgs) -> Result<String> {
-    match (a.symbol, a.notes) {
+    match (a.symbol, a.notes.as_ref().and_then(note_names)) {
         (Some(sym), _) => Ok(chord_report(&Chord::parse(&sym)?)),
-        (None, Some(notes)) if !notes.is_empty() => {
+        (None, Some(notes)) => {
             let parsed = notes
                 .iter()
                 .map(|n| Note::parse(n))
@@ -609,6 +628,36 @@ mod tests {
         let t = run("theory_chord", json!({"notes": ["C", "E", "G", "Bb"]}));
         assert!(t.contains("1. C7"), "{t}");
         assert!(execute("theory_chord", json!({})).is_err());
+    }
+
+    #[test]
+    fn chord_notes_can_arrive_as_text() {
+        // The call Qwen3 1.7B made on a phone: the name is right, the notes are junk.
+        let t = run(
+            "theory_chord",
+            json!({"symbol": "Bb13#11", "notes": "[Bb]"}),
+        );
+        assert!(t.contains("Notes: Bb D F Ab C E G"), "{t}");
+        let t = run("theory_chord", json!({"symbol": "C7", "notes": 3}));
+        assert!(t.contains("Notes: C E G Bb"), "{t}");
+
+        for notes in [
+            "C E G Bb",
+            "C, E, G, Bb",
+            "[C, E, G, Bb]",
+            r#"["C","E","G","Bb"]"#,
+        ] {
+            let t = run("theory_chord", json!({"notes": notes}));
+            assert!(t.contains("1. C7"), "{notes}: {t}");
+        }
+
+        for notes in [json!(""), json!("[]"), json!([]), json!(3), json!([1, 2])] {
+            let error = execute("theory_chord", json!({"notes": notes}))
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default();
+            assert!(error.contains("`notes` list"), "{error}");
+        }
     }
 
     #[test]
